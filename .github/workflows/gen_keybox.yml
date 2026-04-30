@@ -1,0 +1,125 @@
+name: Generate Keybox
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install OpenSSL
+        run: sudo apt-get update && sudo apt-get install -y openssl
+
+      - name: Generate Keybox
+        run: |
+          mkdir keybox_out
+          cd keybox_out
+
+          # RSA Root
+          openssl genrsa -out rsa_root.key 2048
+          openssl req -x509 -new -nodes -key rsa_root.key -sha256 -days 3650 \
+          -subj "/C=US/O=Test/OU=RootCA/CN=RSA Root" \
+          -out rsa_root.crt
+
+          # RSA Intermediate
+          openssl genrsa -out rsa_inter.key 2048
+          openssl req -new -key rsa_inter.key \
+          -subj "/C=US/O=Test/OU=InterCA/CN=RSA Intermediate" \
+          -out rsa_inter.csr
+          openssl x509 -req -in rsa_inter.csr -CA rsa_root.crt -CAkey rsa_root.key \
+          -CAcreateserial -out rsa_inter.crt -days 3650 -sha256
+
+          # RSA Leaf
+          openssl genrsa -out rsa_leaf.key 2048
+          openssl req -new -key rsa_leaf.key \
+          -subj "/C=US/O=Test/OU=Device/CN=RSA Leaf" \
+          -out rsa_leaf.csr
+          openssl x509 -req -in rsa_leaf.csr -CA rsa_inter.crt -CAkey rsa_inter.key \
+          -CAcreateserial -out rsa_leaf.crt -days 3650 -sha256
+
+          # EC Root
+          openssl ecparam -name prime256v1 -genkey -noout -out ec_root.key
+          openssl req -x509 -new -key ec_root.key -sha256 -days 3650 \
+          -subj "/C=US/O=Test/OU=RootCA/CN=EC Root" \
+          -out ec_root.crt
+
+          # EC Intermediate
+          openssl ecparam -name prime256v1 -genkey -noout -out ec_inter.key
+          openssl req -new -key ec_inter.key \
+          -subj "/C=US/O=Test/OU=InterCA/CN=EC Intermediate" \
+          -out ec_inter.csr
+          openssl x509 -req -in ec_inter.csr -CA ec_root.crt -CAkey ec_root.key \
+          -CAcreateserial -out ec_inter.crt -days 3650 -sha256
+
+          # EC Leaf
+          openssl ecparam -name prime256v1 -genkey -noout -out ec_leaf.key
+          openssl req -new -key ec_leaf.key \
+          -subj "/C=US/O=Test/OU=Device/CN=EC Leaf" \
+          -out ec_leaf.csr
+          openssl x509 -req -in ec_leaf.csr -CA ec_inter.crt -CAkey ec_inter.key \
+          -CAcreateserial -out ec_leaf.crt -days 3650 -sha256
+
+          # Build XML
+          cat > keybox.xml <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <AndroidAttestation>
+              <NumberOfKeyboxes>1</NumberOfKeyboxes>
+              <Keybox DeviceID="ci-device">
+
+                  <Key algorithm="rsa">
+                      <PrivateKey format="pem">
+          $(cat rsa_leaf.key)
+                      </PrivateKey>
+                      <CertificateChain>
+                          <NumberOfCertificates>3</NumberOfCertificates>
+
+                          <Certificate format="pem">
+          $(cat rsa_leaf.crt)
+                          </Certificate>
+
+                          <Certificate format="pem">
+          $(cat rsa_inter.crt)
+                          </Certificate>
+
+                          <Certificate format="pem">
+          $(cat rsa_root.crt)
+                          </Certificate>
+
+                      </CertificateChain>
+                  </Key>
+
+                  <Key algorithm="ecdsa">
+                      <PrivateKey format="pem">
+          $(cat ec_leaf.key)
+                      </PrivateKey>
+                      <CertificateChain>
+                          <NumberOfCertificates>3</NumberOfCertificates>
+
+                          <Certificate format="pem">
+          $(cat ec_leaf.crt)
+                          </Certificate>
+
+                          <Certificate format="pem">
+          $(cat ec_inter.crt)
+                          </Certificate>
+
+                          <Certificate format="pem">
+          $(cat ec_root.crt)
+                          </Certificate>
+
+                      </CertificateChain>
+                  </Key>
+
+              </Keybox>
+          </AndroidAttestation>
+          EOF
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: keybox
+          path: keybox_out/keybox.xml
