@@ -38,8 +38,16 @@ jobs:
           openssl req -new -key rsa_leaf.key \
           -subj "/C=US/O=Test/OU=Device/CN=RSA Leaf" \
           -out rsa_leaf.csr
-          openssl x509 -req -in rsa_leaf.csr -CA rsa_inter.crt -CAkey rsa_inter.key \
-          -CAcreateserial -out rsa_leaf.crt -days 3650 -sha256
+          openssl x509 -req \
+          -in rsa_leaf.csr \
+          -CA rsa_inter.crt \
+          -CAkey rsa_inter.key \
+          -CAcreateserial \
+          -out rsa_leaf.crt \
+          -days 3650 \
+          -sha256 \
+          -extfile attestation.cnf \
+          -extensions v3_attestation
 
           # EC Root
           openssl ecparam -name prime256v1 -genkey -noout -out ec_root.key
@@ -60,8 +68,16 @@ jobs:
           openssl req -new -key ec_leaf.key \
           -subj "/C=US/O=Test/OU=Device/CN=EC Leaf" \
           -out ec_leaf.csr
-          openssl x509 -req -in ec_leaf.csr -CA ec_inter.crt -CAkey ec_inter.key \
-          -CAcreateserial -out ec_leaf.crt -days 3650 -sha256
+          openssl x509 -req \
+          -in ec_leaf.csr \
+          -CA ec_inter.crt \
+          -CAkey ec_inter.key \
+          -CAcreateserial \
+          -out ec_leaf.crt \
+          -days 3650 \
+          -sha256 \
+          -extfile attestation.cnf \
+          -extensions v3_attestation
 
           # Build XML
           cat > keybox.xml <<EOF
